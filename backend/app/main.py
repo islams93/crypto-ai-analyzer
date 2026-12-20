@@ -234,7 +234,7 @@ async def backtest(
         closes, result = analyze_rows(history)
         direction = result["signal"]
         atr_value = result["indicators"]["atr14"]
-        if direction not in ("LONG", "SHORT") or atr_value is None or result["max_score"] < 5:
+        if direction not in ("LONG", "SHORT") or atr_value is None or abs(result["score"]) < 5:
             i += 1
             continue
 
@@ -262,7 +262,7 @@ async def backtest(
                 exit_price, exit_index, exit_reason = stop, j, "وقف الخسارة"
                 break
             if target_hit:
-                exit_price, exit_index, exit_reason = target, j, "الهدف الأول"
+                exit_price, exit_index, exit_reason = target, j, "الهدف (2 ATR)"
                 break
 
         gross = (exit_price - entry) / entry if direction == "LONG" else (entry - exit_price) / entry
