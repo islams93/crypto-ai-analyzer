@@ -29,6 +29,7 @@ export default function App() {
   const [updated, setUpdated] = useState(null);
   const [multiTimeframe, setMultiTimeframe] = useState(null);
   const [backtest, setBacktest] = useState(null);
+  const [multiBacktest, setMultiBacktest] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -45,7 +46,9 @@ export default function App() {
         setMultiTimeframe(mtfResponse.ok ? await mtfResponse.json() : null);
         const btResponse = await fetch(`${API}/api/backtest?symbol=${symbol}&interval=${interval}&limit=500&fee_percent=0.1`);
         setBacktest(btResponse.ok ? await btResponse.json() : null);
-      } catch { setMultiTimeframe(null); setBacktest(null); }
+        const mtfBtResponse = await fetch(`${API}/api/backtest/multi-timeframe?symbol=${symbol}&limit=1000&fee_percent_each_side=0.1&slippage_percent_each_side=0.05`);
+        setMultiBacktest(mtfBtResponse.ok ? await mtfBtResponse.json() : null);
+      } catch { setMultiTimeframe(null); setBacktest(null); setMultiBacktest(null); }
     } catch (e) {
       setError(e.message || 'تعذر الاتصال بالخادم');
     } finally { setLoading(false); }
@@ -212,6 +215,27 @@ export default function App() {
           </tbody></table></div>
         </> : <p className="analysis-note">الاختبار التاريخي غير متاح حالياً أو جارٍ تحميله.</p>}
         <p className="analysis-note">تنبيه: هذا اختبار أولي مبسط وليس إثباتاً لربحية الاستراتيجية. لا يشمل الانزلاق السعري أو تأثير السيولة، والنتائج السابقة لا تضمن النتائج المستقبلية.</p>
+      </section>
+
+
+      <section className="panel analysis-panel">
+        <div className="panel-heading"><div><h3>اختبار الاستراتيجية متعددة الأطر</h3><p>محاكاة قواعد القرار الفعلية · دخول 15 دقيقة · توافق 3 من 4</p></div><span className="score-pill">WALK-FORWARD</span></div>
+        {multiBacktest ? <>
+          <div className="levels-grid">
+            <div><small>عدد الصفقات</small><b>{multiBacktest.trades_count}</b></div>
+            <div><small>نسبة الفوز</small><b>{multiBacktest.win_rate_percent == null ? '—' : multiBacktest.win_rate_percent + '%'}</b></div>
+            <div><small>العائد الصافي</small><b className={multiBacktest.net_return_percent >= 0 ? 'positive' : 'negative'}>{multiBacktest.net_return_percent}%</b></div>
+            <div><small>معامل الربحية</small><b>{multiBacktest.profit_factor ?? '—'}</b></div>
+            <div><small>أقصى تراجع</small><b className="negative">{multiBacktest.max_drawdown_percent}%</b></div>
+            <div><small>الشموع المختبرة</small><b>{multiBacktest.candles_tested_15m}</b></div>
+          </div>
+          <p className="analysis-note">رابحة: {multiBacktest.wins} · خاسرة: {multiBacktest.losses} · متوسط الصفقة: {multiBacktest.average_trade_percent}%</p>
+          <p className="analysis-note">تم رفض {multiBacktest.skipped_decisions?.no_consensus ?? 0} قراراً لغياب التوافق و{multiBacktest.skipped_decisions?.quality_filter ?? 0} قراراً لعدم اجتياز شروط الجودة. الرسوم والانزلاق محسوبان لكل جانب.</p>
+          <div className="table-scroll"><table><thead><tr><th>الاتجاه</th><th>الدخول</th><th>الخروج</th><th>العائد</th><th>الجودة</th><th>السبب</th></tr></thead><tbody>
+            {(multiBacktest.recent_trades || []).slice(-10).reverse().map((trade,i)=><tr key={i}><td className={trade.direction.toLowerCase()}>{trade.direction}</td><td>{money(trade.entry)}</td><td>{money(trade.exit)}</td><td className={trade.net_return_percent >= 0 ? 'positive' : 'negative'}>{trade.net_return_percent}%</td><td>{trade.quality_score}/5</td><td>{trade.exit_reason}</td></tr>)}
+          </tbody></table></div>
+        </> : <p className="analysis-note">نتيجة الاختبار متعدد الأطر غير متاحة حالياً. أعد تحديث البيانات بعد نشر التحديث.</p>}
+        <p className="analysis-note">هذا الاختبار يستخدم الشموع المغلقة فقط، ويطبق شروط التوافق والجودة الحالية. لا يثبت الربحية المستقبلية، وقد تختلف النتائج الفعلية بسبب السيولة والتنفيذ.</p>
       </section>
 
       <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
