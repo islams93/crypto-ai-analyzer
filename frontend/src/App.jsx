@@ -27,7 +27,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [updated, setUpdated] = useState(null);
-  const [multiTimeframe, setMultiTimeframe] = useState(null);
+  const [multiTimeframe, setMultiTimeframe] = useState(null);\n  const [backtest, setBacktest] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -42,7 +42,9 @@ export default function App() {
       try {
         const mtfResponse = await fetch(`${API}/api/multi-timeframe?symbol=${symbol}`);
         setMultiTimeframe(mtfResponse.ok ? await mtfResponse.json() : null);
-      } catch { setMultiTimeframe(null); }
+        const btResponse = await fetch(`${API}/api/backtest?symbol=${symbol}&interval=${interval}&limit=500&fee_percent=0.1`);
+        setBacktest(btResponse.ok ? await btResponse.json() : null);
+      } catch { setMultiTimeframe(null); setBacktest(null); }
     } catch (e) {
       setError(e.message || 'تعذر الاتصال بالخادم');
     } finally { setLoading(false); }
@@ -179,6 +181,36 @@ export default function App() {
           <ul className="reason-list">{multiTimeframe.decision.conditions?.map((v,i)=><li key={i}>{v}</li>)}</ul>
         </> : <p className="analysis-note">بيانات محرك القرار غير متاحة حالياً.</p>}
         <p className="analysis-note">هذا قرار تحليلي تجريبي وليس تنفيذاً لصفقة. لا يرسل أوامر إلى منصة تداول، ولا يضمن النتائج. تحقق من السعر والرسوم والسيولة قبل أي قرار يدوي.</p>
+      </section>
+
+      <section className="panel analysis-panel">
+        <div className="panel-heading"><div><h3>بنية السوق والسيولة</h3><p>تحليل القمم والقيعان المحورية والاختراقات المحتملة · {interval}</p></div></div>
+        <div className="analysis-summary"><b>{analysis.market_structure?.trend || 'غير واضح'}</b><span>{analysis.market_structure?.liquidity_event || 'لا توجد بيانات كافية'}</span></div>
+        <div className="levels-grid">
+          <div><small>آخر قمة محورية</small><b>{money(analysis.market_structure?.last_swing_high)}</b></div>
+          <div><small>آخر قاع محوري</small><b>{money(analysis.market_structure?.last_swing_low)}</b></div>
+          <div><small>حالة الاختراق</small><b>{analysis.market_structure?.breakout_status || '—'}</b></div>
+        </div>
+        <p className="analysis-note">{analysis.market_structure?.note || 'تُستخدم شمعتان للتأكيد على كل نقطة محورية؛ إشارات السيولة احتمالية.'}</p>
+      </section>
+
+      <section className="panel analysis-panel">
+        <div className="panel-heading"><div><h3>الاختبار التاريخي للاستراتيجية</h3><p>{symbol} · {interval} · حتى 500 شمعة · رسوم 0.1% لكل اتجاه</p></div><span className="score-pill">BACKTEST</span></div>
+        {backtest ? <>
+          <div className="levels-grid">
+            <div><small>عدد الصفقات</small><b>{backtest.trades_count}</b></div>
+            <div><small>نسبة الصفقات الرابحة</small><b>{backtest.win_rate_percent == null ? '—' : backtest.win_rate_percent + '%'}</b></div>
+            <div><small>العائد الصافي التراكمي</small><b className={backtest.net_return_percent >= 0 ? 'positive' : 'negative'}>{backtest.net_return_percent}%</b></div>
+            <div><small>متوسط الصفقة</small><b>{backtest.average_trade_percent}%</b></div>
+            <div><small>معامل الربح</small><b>{backtest.profit_factor ?? '—'}</b></div>
+            <div><small>أقصى تراجع</small><b className="negative">{backtest.max_drawdown_percent}%</b></div>
+          </div>
+          <p className="analysis-note">الشموع المختبرة: {backtest.candles_tested} · رابحة: {backtest.wins} · خاسرة: {backtest.losses}. {backtest.assumptions?.same_candle_rule}. الانزلاق السعري غير محتسب.</p>
+          <div className="table-scroll"><table><thead><tr><th>الاتجاه</th><th>الدخول</th><th>الخروج</th><th>العائد الصافي</th><th>سبب الخروج</th></tr></thead><tbody>
+            {(backtest.recent_trades || []).slice(-10).reverse().map((trade,i)=><tr key={i}><td className={trade.direction.toLowerCase()}>{trade.direction}</td><td>{money(trade.entry)}</td><td>{money(trade.exit)}</td><td className={trade.net_return_percent >= 0 ? 'positive' : 'negative'}>{trade.net_return_percent}%</td><td>{trade.exit_reason}</td></tr>)}
+          </tbody></table></div>
+        </> : <p className="analysis-note">الاختبار التاريخي غير متاح حالياً أو جارٍ تحميله.</p>}
+        <p className="analysis-note">تنبيه: هذا اختبار أولي مبسط وليس إثباتاً لربحية الاستراتيجية. لا يشمل الانزلاق السعري أو تأثير السيولة، والنتائج السابقة لا تضمن النتائج المستقبلية.</p>
       </section>
 
       <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
