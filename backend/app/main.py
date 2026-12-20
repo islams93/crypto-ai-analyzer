@@ -1,4 +1,5 @@
 from pathlib import Path
+import time
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,12 @@ KLINE_URLS = [
     "https://api3.binance.com/api/v3/klines",
 ]
 INTERVALS = {"1m", "5m", "15m", "1h", "4h", "1d"}
+
+
+def only_closed_candles(rows):
+    """Exclude the currently forming Binance candle to avoid repainting signals."""
+    now_ms = int(time.time() * 1000)
+    return [row for row in rows if len(row) > 6 and int(row[6]) < now_ms]
 
 
 @app.get("/health")
@@ -72,7 +79,10 @@ async def market(
                 last_error = f"{url}: {type(exc).__name__}"
                 continue
 
-    if rows is None:
+    if rows is not None:
+        rows = only_closed_candles(rows)
+
+    if rows is None or len(rows) < 50:
         raise HTTPException(
             status_code=502,
             detail=f"Market data unavailable from Binance endpoints ({last_error})",
@@ -123,7 +133,10 @@ async def fetch_klines(client, symbol, interval, limit=200):
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, list) and payload:
-                return payload
+                closed = only_closed_candles(payload)
+                if len(closed) >= 50:
+                    return closed
+                last_error = f"Insufficient closed candles from {url}"
             last_error = f"Unexpected response from {url}"
         except (httpx.HTTPError, ValueError) as exc:
             last_error = f"{url}: {type(exc).__name__}"
