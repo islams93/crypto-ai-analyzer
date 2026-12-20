@@ -154,6 +154,54 @@ def _nearest_levels(highs, lows, price, lookback=100):
     return max(below) if below else min(recent_lows), min(above) if above else max(recent_highs)
 
 
+
+def market_structure(highs, lows, closes, volumes=None, atr_value=None):
+    """Describe confirmed swing structure and possible liquidity sweeps."""
+    size = len(closes)
+    start = max(0, size - 120)
+    swing_highs, swing_lows = [], []
+    for i in range(max(start + 2, 2), size - 2):
+        if highs[i] >= max(highs[i-2:i]) and highs[i] > max(highs[i+1:i+3]):
+            swing_highs.append({"index": i, "price": highs[i]})
+        if lows[i] <= min(lows[i-2:i]) and lows[i] < min(lows[i+1:i+3]):
+            swing_lows.append({"index": i, "price": lows[i]})
+    last_highs, last_lows = swing_highs[-2:], swing_lows[-2:]
+    structure = "غير واضح"
+    if len(last_highs) == 2 and len(last_lows) == 2:
+        higher_high = last_highs[-1]["price"] > last_highs[-2]["price"]
+        higher_low = last_lows[-1]["price"] > last_lows[-2]["price"]
+        lower_high = last_highs[-1]["price"] < last_highs[-2]["price"]
+        lower_low = last_lows[-1]["price"] < last_lows[-2]["price"]
+        structure = "صاعد (قمم وقيعان أعلى)" if higher_high and higher_low else "هابط (قمم وقيعان أدنى)" if lower_high and lower_low else "مختلط / انتقالي"
+    price, last = closes[-1], size - 1
+    prior_high = swing_highs[-1]["price"] if swing_highs else None
+    prior_low = swing_lows[-1]["price"] if swing_lows else None
+    sweep = "لا توجد إشارة سحب سيولة مؤكدة"
+    if prior_high is not None and highs[-1] > prior_high and price < prior_high:
+        sweep = "احتمال سحب سيولة أعلى (اختراق القمة ثم إغلاق أسفلها)"
+    elif prior_low is not None and lows[-1] < prior_low and price > prior_low:
+        sweep = "احتمال سحب سيولة أسفل (كسر القاع ثم إغلاق فوقه)"
+    volume_ratio = None
+    if volumes is not None and len(volumes) >= 21:
+        avg = sum(volumes[-21:-1]) / 20
+        volume_ratio = volumes[-1] / avg if avg else None
+    breakout = "لا يوجد اختراق مؤكد"
+    if prior_high is not None and price > prior_high and volume_ratio is not None and volume_ratio >= 1.2:
+        breakout = "اختراق صاعد مدعوم بالحجم"
+    elif prior_low is not None and price < prior_low and volume_ratio is not None and volume_ratio >= 1.2:
+        breakout = "اختراق هابط مدعوم بالحجم"
+    band = max((atr_value or price * 0.005) * 0.25, price * 0.0005)
+    return {
+        "trend": structure,
+        "last_swing_high": prior_high,
+        "last_swing_low": prior_low,
+        "liquidity_event": sweep,
+        "breakout_status": breakout,
+        "resistance_zone": {"low": prior_high - band, "high": prior_high + band} if prior_high is not None else None,
+        "support_zone": {"low": prior_low - band, "high": prior_low + band} if prior_low is not None else None,
+        "note": "القمم والقيعان نقاط محورية مؤكدة بعد شمعتين؛ مناطق السيولة احتمالية وليست قياساً مباشراً لدفتر الأوامر."
+    }
+
 def analyze(highs, lows, closes, volumes=None):
     fast, medium, long = ema(closes, 20), ema(closes, 50), ema(closes, 200)
     rs = rsi(closes, 14)
@@ -224,8 +272,10 @@ def analyze(highs, lows, closes, volumes=None):
             risk = {"entry": price, "stop_loss": price+distance, "target_1": price-2*volatility, "target_2": price-3*volatility}
         risk.update({"risk_reward_1": round(2/1.5, 2), "risk_reward_2": 2.0, "stop_distance_percent": distance/price*100 if price else None, "atr_distance": distance})
     max_score = len(checks)
+    structure = market_structure(highs, lows, closes, volumes, volatility)
     return {
         "signal": signal, "score": score, "max_score": max_score,
+        "market_structure": structure,
         "signal_strength": "قوية" if abs(score) >= 5 and adx_values[i] is not None and adx_values[i] >= 25 else "متوسطة" if abs(score) >= 4 else "ضعيفة",
         "signal_strength_note": "قوة توافق المؤشرات وصف تحليلي وليست احتمال نجاح أو ضماناً للربح.",
         "indicators": current, "component_checks": checks,
