@@ -14,6 +14,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def ensure_utf8_json(request, call_next):
+    response = await call_next(request)
+    content_type = response.headers.get("content-type", "")
+    if content_type.startswith("application/json") and "charset=" not in content_type.lower():
+        response.headers["content-type"] = "application/json; charset=utf-8"
+    return response
+
 # Binance's public-data-only endpoint is tried first. The standard API
 # hostnames are fallbacks in case one hostname is unavailable from the host.
 KLINE_URLS = [
