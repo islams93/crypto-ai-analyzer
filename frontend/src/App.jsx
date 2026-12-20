@@ -1,13 +1,106 @@
-import { useEffect, useState } from 'react';
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-const fmt = n => n == null ? '—' : new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(n);
-export default function App(){
- const [symbol,setSymbol]=useState('BTCUSDT'),[interval,setInterval]=useState('1h'),[data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
- async function load(){setLoading(true);setError('');try{const r=await fetch(`${API}/api/market?symbol=${symbol}&interval=${interval}`);if(!r.ok)throw new Error('تعذر جلب البيانات. تحقق من تشغيل الخادم.');setData(await r.json());}catch(e){setError(e.message||'حدث خطأ');}finally{setLoading(false);}}
- useEffect(()=>{load();},[symbol,interval]);
- return <main className="shell"><header><div className="logo">₿</div><div><h1>Crypto AI Analyzer</h1><p>منصة تحليل سوق العملات الرقمية</p></div><span className="live">● بيانات السوق</span></header>
- <section className="hero"><small>MARKET INTELLIGENCE</small><h2>اقرأ السوق قبل اتخاذ القرار</h2><p>تحليل أولي باستخدام بيانات Binance ومؤشرات فنية.</p></section>
- <section className="controls"><label>العملة<select value={symbol} onChange={e=>setSymbol(e.target.value)}>{['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT'].map(x=><option key={x}>{x}</option>)}</select></label><label>الإطار الزمني<select value={interval} onChange={e=>setInterval(e.target.value)}>{['1m','5m','15m','1h','4h','1d'].map(x=><option key={x}>{x}</option>)}</select></label><button onClick={load} disabled={loading}>{loading?'جار التحديث…':'تحديث ↻'}</button></section>
- {error&&<p className="error">{error}</p>}{data&&<><section className="price"><div><small>{data.symbol} · السعر الحالي</small><strong>${fmt(data.price)}</strong></div><div className="signal"><small>الإشارة الفنية</small><b className={data.signal.toLowerCase()}>{data.signal}</b></div></section><section className="metrics"><article><small>RSI (14)</small><b>{fmt(data.rsi14)}</b><span>مؤشر القوة النسبية</span></article><article><small>EMA 12</small><b>{fmt(data.ema12)}</b><span>المتوسط السريع</span></article><article><small>EMA 26</small><b>{fmt(data.ema26)}</b><span>المتوسط البطيء</span></article><article><small>آخر سعر</small><b>{fmt(data.candles.at(-1)?.close)}</b><span>{interval}</span></article></section><section className="panel"><h3>حركة الشموع الأخيرة</h3><div className="chart">{data.candles.slice(-65).map(c=><i key={c.time} className={c.close>=c.open?'up':'down'} style={{height:`${Math.max(5,Math.min(100,Math.abs(c.close-c.open)/c.close*18000))}%`}} title={fmt(c.close)}/>)}</div><small>رسم مبسط لحركة الشموع؛ سيتم تطوير المخطط لاحقاً.</small></section></>}{!data&&!error&&<p className="loading">جار الاتصال ببيانات السوق…</p>}
- <footer>نسخة تطوير أولية · لا تنفذ صفقات · الإشارات ليست توصية استثمارية أو ضماناً للربح.</footer></main>;
+import { useCallback, useEffect, useState } from 'react';
+
+const API = import.meta.env.VITE_API_URL || 'https://crypto-ai-analyzer-oq0h.onrender.com';
+const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'];
+const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
+const number = (value, digits = 2) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value);
+const money = value => value == null ? '—' : '$' + number(value);
+
+function PriceChart({ candles = [] }) {
+  const values = candles.slice(-48).map(c => c.close);
+  if (values.length < 2) return <div className="chart-empty">لا توجد بيانات كافية للرسم</div>;
+  const min = Math.min(...values), max = Math.max(...values), spread = max - min || 1;
+  const points = values.map((v, i) => `${(i / (values.length - 1)) * 1000},${180 - ((v - min) / spread) * 155}`).join(' ');
+  const rising = values.at(-1) >= values[0];
+  return <div className="chart-wrap"><svg viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="مخطط حركة السعر">
+    <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={rising ? '#28c997' : '#f16d78'} stopOpacity=".28"/><stop offset="100%" stopColor={rising ? '#28c997' : '#f16d78'} stopOpacity="0"/></linearGradient></defs>
+    {[45, 90, 135, 180].map(y => <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#26354b" strokeDasharray="5 8" />)}
+    <polygon points={`0,200 ${points} 1000,200`} fill="url(#chartFill)"/>
+    <polyline points={points} fill="none" stroke={rising ? '#28c997' : '#f16d78'} strokeWidth="4" strokeLinejoin="round" strokeLinecap="round"/>
+  </svg><div className="chart-labels"><span>الأقدم</span><span>آخر 48 شمعة</span><span>الأحدث</span></div></div>;
+}
+
+export default function App() {
+  const [symbol, setSymbol] = useState('BTCUSDT');
+  const [interval, setInterval] = useState('1h');
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [updated, setUpdated] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const response = await fetch(`${API}/api/market?symbol=${symbol}&interval=${interval}&limit=200`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || 'تعذر جلب بيانات السوق. حاول مرة أخرى.');
+      }
+      const result = await response.json();
+      setData(result); setUpdated(new Date());
+    } catch (e) {
+      setError(e.message || 'تعذر الاتصال بالخادم');
+    } finally { setLoading(false); }
+  }, [symbol, interval]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const signal = data?.signal || 'WAIT';
+  const latest = data?.candles?.at(-1);
+  const previous = data?.candles?.at(-2);
+  const change = latest && previous ? latest.close - previous.close : null;
+  const changePct = change != null && previous.close ? change / previous.close * 100 : null;
+
+  return <main className="shell">
+    <header className="topbar">
+      <div className="brand-mark">C<span>AI</span></div>
+      <div className="brand-copy"><h1>Crypto AI Analyzer</h1><p>منصة تحليل الأسواق الرقمية</p></div>
+      <div className="connection"><i/> اتصال الخادم</div>
+    </header>
+
+    <section className="intro">
+      <div><span className="eyebrow">MARKET INTELLIGENCE</span><h2>افهم حركة السوق بوضوح</h2><p>بيانات مباشرة ومؤشرات فنية تساعدك على قراءة السوق.</p></div>
+      <div className="intro-chip"><span>●</span> تحليل تجريبي</div>
+    </section>
+
+    <section className="toolbar">
+      <label>الأصل الرقمي<select value={symbol} onChange={e => setSymbol(e.target.value)}>{SYMBOLS.map(s => <option key={s}>{s}</option>)}</select></label>
+      <label>الإطار الزمني<select value={interval} onChange={e => setInterval(e.target.value)}>{INTERVALS.map(t => <option key={t}>{t}</option>)}</select></label>
+      <button className="refresh" onClick={load} disabled={loading}>{loading ? 'جار التحديث…' : '↻ تحديث البيانات'}</button>
+    </section>
+
+    {error && <div className="error-box"><b>تعذر تحميل البيانات</b><span>{error}</span><button onClick={load}>إعادة المحاولة</button></div>}
+    {!data && !error && <div className="loading-box">جار الاتصال بمصدر بيانات السوق…</div>}
+
+    {data && <>
+      <section className="overview">
+        <div className="asset-title"><div className="coin-icon">{symbol.startsWith('BTC') ? '₿' : symbol.slice(0,1)}</div><div><b>{data.symbol}</b><small>السعر مقابل USDT</small></div></div>
+        <div className="main-price"><strong>{money(data.price)}</strong><span className={change >= 0 ? 'positive' : 'negative'}>{change == null ? '—' : `${change >= 0 ? '+' : ''}${number(change)} (${number(changePct, 2)}%)`} <small>آخر شمعة</small></span></div>
+        <div className="signal-card"><small>الإشارة الفنية الأولية</small><b className={signal.toLowerCase()}>{signal}</b><span>تعتمد حالياً على EMA و RSI</span></div>
+      </section>
+
+      <section className="panel chart-panel">
+        <div className="panel-heading"><div><h3>مخطط السعر</h3><p>حركة آخر 48 شمعة · {interval}</p></div><span className="live-pill"><i/> LIVE DATA</span></div>
+        <PriceChart candles={data.candles}/>
+        <div className="chart-foot"><span>أعلى سعر بالبيانات: <b>{money(Math.max(...data.candles.slice(-48).map(c => c.high)))}</b></span><span>أدنى سعر: <b>{money(Math.min(...data.candles.slice(-48).map(c => c.low)))}</b></span></div>
+      </section>
+
+      <div className="section-title"><h3>المؤشرات الفنية</h3><span>Technical indicators</span></div>
+      <section className="metrics">
+        <article><small>RSI · 14</small><b>{number(data.rsi14)}</b><span>{data.rsi14 < 30 ? 'تشبع بيع محتمل' : data.rsi14 > 70 ? 'تشبع شراء محتمل' : 'ضمن النطاق المتوسط'}</span><div className="meter"><i style={{width: `${Math.max(0, Math.min(100, data.rsi14 || 0))}%`}}/></div></article>
+        <article><small>EMA · 12</small><b>{money(data.ema12)}</b><span>المتوسط المتحرك السريع</span></article>
+        <article><small>EMA · 26</small><b>{money(data.ema26)}</b><span>المتوسط المتحرك البطيء</span></article>
+        <article><small>حجم التداول</small><b>{number(latest?.volume, 4)}</b><span>حجم آخر شمعة</span></article>
+      </section>
+
+      <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
+        <div className="table-scroll"><table><thead><tr><th>الوقت</th><th>الافتتاح</th><th>الأعلى</th><th>الأدنى</th><th>الإغلاق</th><th>الحجم</th></tr></thead><tbody>
+          {data.candles.slice(-6).reverse().map(c => <tr key={c.time}><td>{new Date(c.time).toLocaleString('ar-DZ', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'})}</td><td>{number(c.open)}</td><td className="positive">{number(c.high)}</td><td className="negative">{number(c.low)}</td><td>{number(c.close)}</td><td>{number(c.volume, 3)}</td></tr>)}
+        </tbody></table></div>
+      </section>
+      <p className="updated">آخر تحديث: {updated?.toLocaleTimeString('ar-DZ') || '—'}</p>
+    </>}
+
+    <footer><b>Crypto AI Analyzer</b><p>هذه نسخة تجريبية للتحليل وعرض البيانات فقط. لا تنفذ صفقات حقيقية، والإشارات ليست توصية استثمارية أو ضماناً للربح.</p></footer>
+  </main>;
 }
