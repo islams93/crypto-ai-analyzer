@@ -139,7 +139,7 @@ export default function App() {
 
       <section className="panel analysis-panel decision-panel">
         <div className="panel-heading">
-          <div><h3>مركز القرار الذكي</h3><p>قرار آلي مبني على توافق الأطر الزمنية وتأكيد إطار الساعة</p></div>
+          <div><h3>مركز القرار الذكي</h3><p>قرار آلي مبني على توافق الأطر الزمنية وتأكيد الساعة وجودة الفرصة</p></div>
           <span className={`score-pill ${(multiTimeframe?.decision?.action || 'WAIT').toLowerCase()}`}>{multiTimeframe?.decision?.action || 'WAIT'}</span>
         </div>
         {multiTimeframe?.decision ? <>
@@ -149,8 +149,9 @@ export default function App() {
           </div>
           <div className="levels-grid">
             <div><small>اتفاق الأطر</small><b>{multiTimeframe.decision.agreement} / 4</b></div>
-            <div><small>شرط القرار</small><b>3 / 4 على الأقل</b></div>
+            <div><small>شرط توافق الأطر</small><b>3 / 4 على الأقل</b></div>
             <div><small>تأكيد إطار الساعة</small><b>{multiTimeframe.decision.reference_confirms ? 'مؤكد' : 'غير مؤكد'}</b></div>
+            <div><small>تأكيد جودة الدخول</small><b>{multiTimeframe.decision.entry_quality_confirms ? 'متحقق' : 'غير متحقق'}</b></div>
           </div>
           <section className="quality-panel">
             <h4>تقييم جودة فرصة الدخول</h4>
@@ -158,7 +159,7 @@ export default function App() {
               <div className="analysis-summary"><b>{multiTimeframe.decision.quality_score} / 5</b><span>{multiTimeframe.decision.quality_label}</span></div>
               <ul className="reason-list">{multiTimeframe.decision.quality_checks?.map((check,i)=><li key={i}>{check.passed ? '✓' : '—'} {check.name}: {check.passed ? 'متحقق' : 'غير متحقق'}</li>)}</ul>
             </>}
-            <p className="analysis-note">هذا تقييم معلوماتي تجريبي وليس احتمال نجاح أو ضماناً للربح، ولا يغيّر شروط قرار الدخول.</p>
+            <p className="analysis-note">يشترط المحرك درجة جودة لا تقل عن 3 من 5 مع تأكيد إطار الساعة قبل اعتماد LONG أو SHORT. التقييم تجريبي وليس احتمال نجاح أو ضماناً للربح.</p>
           </section>
           <div className="decision-columns">
             <div><h4>العوامل المؤيدة</h4><ul className="reason-list">{multiTimeframe.decision.supporting_factors?.length ? multiTimeframe.decision.supporting_factors.map((v,i)=><li key={i}>{v}</li>) : <li>لا يوجد اتجاه يحظى بتأييد كافٍ.</li>}</ul></div>
