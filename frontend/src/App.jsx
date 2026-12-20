@@ -137,6 +137,36 @@ export default function App() {
         </> : <p className="analysis-note">جارٍ تحميل مقارنة الأطر الزمنية أو أن البيانات غير متاحة مؤقتاً.</p>}
       </section>
 
+      <section className="panel analysis-panel decision-panel">
+        <div className="panel-heading">
+          <div><h3>مركز القرار الذكي</h3><p>قرار آلي مبني على توافق الأطر الزمنية وتأكيد إطار الساعة</p></div>
+          <span className={`score-pill ${(multiTimeframe?.decision?.action || 'WAIT').toLowerCase()}`}>{multiTimeframe?.decision?.action || 'WAIT'}</span>
+        </div>
+        {multiTimeframe?.decision ? <>
+          <div className="analysis-summary">
+            <b className={(multiTimeframe.decision.action || 'WAIT').toLowerCase()}>{multiTimeframe.decision.action}</b>
+            <span>{multiTimeframe.decision.reason}</span>
+          </div>
+          <div className="levels-grid">
+            <div><small>اتفاق الأطر</small><b>{multiTimeframe.decision.agreement} / 4</b></div>
+            <div><small>شرط القرار</small><b>3 / 4 على الأقل</b></div>
+            <div><small>تأكيد إطار الساعة</small><b>{multiTimeframe.decision.reference_confirms ? 'مؤكد' : 'غير مؤكد'}</b></div>
+          </div>
+          <div className="decision-columns">
+            <div><h4>العوامل المؤيدة</h4><ul className="reason-list">{multiTimeframe.decision.supporting_factors?.length ? multiTimeframe.decision.supporting_factors.map((v,i)=><li key={i}>{v}</li>) : <li>لا يوجد اتجاه يحظى بتأييد كافٍ.</li>}</ul></div>
+            <div><h4>العوامل المتعارضة</h4><ul className="reason-list">{multiTimeframe.decision.conflicting_factors?.length ? multiTimeframe.decision.conflicting_factors.map((v,i)=><li key={i}>{v}</li>) : <li>لا يوجد تعارض بين الأطر.</li>}</ul></div>
+          </div>
+          {multiTimeframe.decision.risk_plan && <div className="risk-grid">
+            <div><small>سعر مرجعي للدخول · 1h</small><b>{money(multiTimeframe.decision.risk_plan.entry)}</b></div>
+            <div><small>وقف الخسارة الحسابي</small><b>{money(multiTimeframe.decision.risk_plan.stop_loss)}</b></div>
+            <div><small>الهدف الأول</small><b>{money(multiTimeframe.decision.risk_plan.target_1)}</b></div>
+            <div><small>الهدف الثاني</small><b>{money(multiTimeframe.decision.risk_plan.target_2)}</b></div>
+          </div>}
+          <ul className="reason-list">{multiTimeframe.decision.conditions?.map((v,i)=><li key={i}>{v}</li>)}</ul>
+        </> : <p className="analysis-note">بيانات محرك القرار غير متاحة حالياً.</p>}
+        <p className="analysis-note">هذا قرار تحليلي تجريبي وليس تنفيذاً لصفقة. لا يرسل أوامر إلى منصة تداول، ولا يضمن النتائج. تحقق من السعر والرسوم والسيولة قبل أي قرار يدوي.</p>
+      </section>
+
       <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
         <div className="table-scroll"><table><thead><tr><th>الوقت</th><th>الافتتاح</th><th>الأعلى</th><th>الأدنى</th><th>الإغلاق</th><th>الحجم</th></tr></thead><tbody>
           {data.candles.slice(-6).reverse().map(c => <tr key={c.time}><td>{new Date(c.time).toLocaleString('ar-DZ', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'})}</td><td>{number(c.open)}</td><td className="positive">{number(c.high)}</td><td className="negative">{number(c.low)}</td><td>{number(c.close)}</td><td>{number(c.volume, 3)}</td></tr>)}
