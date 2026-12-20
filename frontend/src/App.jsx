@@ -27,6 +27,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [updated, setUpdated] = useState(null);
+  const [multiTimeframe, setMultiTimeframe] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -38,6 +39,10 @@ export default function App() {
       }
       const result = await response.json();
       setData(result); setUpdated(new Date());
+      try {
+        const mtfResponse = await fetch(`${API}/api/multi-timeframe?symbol=${symbol}`);
+        setMultiTimeframe(mtfResponse.ok ? await mtfResponse.json() : null);
+      } catch { setMultiTimeframe(null); }
     } catch (e) {
       setError(e.message || 'تعذر الاتصال بالخادم');
     } finally { setLoading(false); }
@@ -116,6 +121,16 @@ export default function App() {
           <div><small>الهدف الثاني</small><b>{money(analysis.risk_plan.target_2)}</b></div>
         </div>}
         <p className="analysis-note">المستويات وخطة المخاطر تقديرات حسابية مبنية على ATR والبيانات السابقة، وليست أوامر تداول أو توصية مضمونة.</p>
+      </section>
+
+      <section className="panel analysis-panel">
+        <div className="panel-heading"><div><h3>توافق الأطر الزمنية</h3><p>مقارنة الإشارات عبر 15 دقيقة وساعة و4 ساعات ويوم</p></div><span className={`score-pill ${(multiTimeframe?.overall_signal || 'WAIT').toLowerCase()}`}>{multiTimeframe?.overall_signal || '—'}</span></div>
+        {multiTimeframe ? <>
+          <div className="levels-grid">
+            {multiTimeframe.timeframes.map(item => <div key={item.interval}><small>{item.interval}</small><b className={item.signal.toLowerCase()}>{item.signal}</b><span>RSI {number(item.rsi14)} · ADX {number(item.adx14)}</span></div>)}
+          </div>
+          <p className="analysis-note">الإشارة الموحدة تتطلب اتفاق 3 أطر زمنية على الأقل. حالياً: {multiTimeframe.votes.LONG} صعود، {multiTimeframe.votes.SHORT} هبوط، {multiTimeframe.votes.WAIT} انتظار.</p>
+        </> : <p className="analysis-note">جارٍ تحميل مقارنة الأطر الزمنية أو أن البيانات غير متاحة مؤقتاً.</p>}
       </section>
 
       <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
