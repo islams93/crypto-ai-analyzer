@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import httpx
-from .indicators import ema, rsi
+from .indicators import analyze, ema, rsi
 
 app = FastAPI(title="Crypto AI Analyzer API", version="0.1.1")
 app.add_middleware(
@@ -75,12 +75,10 @@ async def market(
     except (IndexError, TypeError, ValueError) as exc:
         raise HTTPException(502, "Invalid candle data received from market provider") from exc
 
-    signal = "WAIT"
-    if fast[-1] is not None and slow[-1] is not None and rs[-1] is not None:
-        if fast[-1] > slow[-1] and rs[-1] < 70:
-            signal = "LONG"
-        elif fast[-1] < slow[-1] and rs[-1] > 30:
-            signal = "SHORT"
+    highs = [float(row[2]) for row in rows]
+    lows = [float(row[3]) for row in rows]
+    analysis = analyze(highs, lows, closes)
+    signal = analysis["signal"]
 
     return {
         "symbol": symbol,
@@ -90,6 +88,7 @@ async def market(
         "ema12": fast[-1],
         "ema26": slow[-1],
         "signal": signal,
+        "analysis": analysis,
         "candles": [
             {
                 "time": row[0],
