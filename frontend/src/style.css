@@ -27,3 +27,11 @@
 @media (max-width: 600px) {
   .decision-columns { grid-template-columns: 1fr; }
 }
+
+.component-checks{margin-top:15px;padding:13px;border:1px solid #293a52;border-radius:12px;background:#0b1423}
+.component-checks h4{margin:0 0 10px;font-size:12px;color:#d8e4f4}
+.component-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.component-grid>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#111c2d;font-size:11px}
+.component-grid span{color:#aebdd1}
+.component-grid b{font-size:10px;white-space:nowrap}
+@media(max-width:480px){.component-grid{grid-template-columns:1fr}.component-grid>div{font-size:10px}}
