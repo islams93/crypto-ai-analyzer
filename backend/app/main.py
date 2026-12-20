@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 import httpx
 from .indicators import ema, rsi
 
@@ -100,3 +103,8 @@ async def market(
         ],
         "disclaimer": "Experimental indicator output; not financial advice.",
     }
+
+
+# Serve the built React website from the same Render service as the API.
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
