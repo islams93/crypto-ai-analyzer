@@ -104,12 +104,17 @@ export default function App() {
         <article><small>Bollinger Bands</small><b>{money(indicators.bollinger_upper)} / {money(indicators.bollinger_lower)}</b><span>النطاق العلوي والسفلي</span></article>
         <article><small>حجم التداول</small><b>{number(latest?.volume, 4)}</b><span>حجم آخر شمعة</span></article>
         <article><small>Volume Ratio</small><b>{indicators.volume_ratio == null ? "—" : number(indicators.volume_ratio, 2) + "x"}</b><span>مقارنة بمتوسط 20 شمعة</span></article>
+        <article><small>Stochastic K / D</small><b>{number(indicators.stochastic_k)} / {number(indicators.stochastic_d)}</b><span>زخم قصير المدى</span></article>
+        <article><small>CCI · 20</small><b>{number(indicators.cci20)}</b><span>قياس انحراف السعر عن متوسطه</span></article>
+        <article><small>VWAP · 20</small><b>{money(indicators.vwap20)}</b><span>متوسط السعر المرجح بالحجم</span></article>
+        <article><small>OBV Flow</small><b>{indicators.obv_trend || "—"}</b><span>اتجاه تدفق الحجم</span></article>
       </section>
 
       <section className="panel analysis-panel">
-        <div className="panel-heading"><div><h3>نتيجة التحليل وأسبابه</h3><p>تجميع عدة مؤشرات فنية لتقليل الاعتماد على إشارة واحدة</p></div><span className={`score-pill ${signal.toLowerCase()}`}>{analysis.score ?? 0} / {analysis.max_score ?? 4}</span></div>
+        <div className="panel-heading"><div><h3>نتيجة التحليل وأسبابه</h3><p>تجميع عدة مؤشرات فنية لتقليل الاعتماد على إشارة واحدة</p></div><span className={`score-pill ${signal.toLowerCase()}`}>{analysis.score ?? 0} / {analysis.max_score ?? 7}</span></div>
         <div className="analysis-summary"><b className={signal.toLowerCase()}>{signal}</b><span>{analysis.market_state || '—'}</span><span>قوة توافق المؤشرات: {analysis.signal_strength || '—'}</span></div>
         <ul className="reason-list">{(analysis.reasons || []).map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+        <div className="component-checks"><h4>تفصيل مساهمة المؤشرات</h4><div className="component-grid">{(analysis.component_checks || []).map((item,i)=><div key={i}><span>{item.name}</span><b className={item.direction === "LONG" ? "positive" : item.direction === "SHORT" ? "negative" : "wait"}>{item.direction === "LONG" ? "إيجابي" : item.direction === "SHORT" ? "سلبي" : "محايد"}</b></div>)}</div></div>
         <div className="levels-grid">
           <div><small>الدعم التقريبي</small><b>{money(analysis.levels?.support)}</b></div>
           <div><small>المقاومة التقريبية</small><b>{money(analysis.levels?.resistance)}</b></div>
@@ -131,7 +136,7 @@ export default function App() {
         <div className="panel-heading"><div><h3>توافق الأطر الزمنية</h3><p>مقارنة الإشارات عبر 15 دقيقة وساعة و4 ساعات ويوم</p></div><span className={`score-pill ${(multiTimeframe?.overall_signal || 'WAIT').toLowerCase()}`}>{multiTimeframe?.overall_signal || '—'}</span></div>
         {multiTimeframe ? <>
           <div className="levels-grid">
-            {multiTimeframe.timeframes.map(item => <div key={item.interval}><small>{item.interval}</small><b className={item.signal.toLowerCase()}>{item.signal}</b><span>قوة: {item.signal_strength || "—"}</span><span>RSI {number(item.rsi14)} · ADX {number(item.adx14)}</span></div>)}
+            {multiTimeframe.timeframes.map(item => <div key={item.interval}><small>{item.interval}</small><b className={item.signal.toLowerCase()}>{item.signal}</b><span>قوة: {item.signal_strength || "—"}</span><span>النقاط {item.score}/{item.max_score} · RSI {number(item.rsi14)} · ADX {number(item.adx14)}</span><span>MACD {number(item.macd_histogram, 4)} · CCI {number(item.cci20)}</span><span>OBV: {item.obv_trend || "—"}</span></div>)}
           </div>
           <p className="analysis-note">الإشارة الموحدة تتطلب اتفاق 3 أطر زمنية على الأقل. حالياً: {multiTimeframe.votes.LONG} صعود، {multiTimeframe.votes.SHORT} هبوط، {multiTimeframe.votes.WAIT} انتظار.</p>
         </> : <p className="analysis-note">جارٍ تحميل مقارنة الأطر الزمنية أو أن البيانات غير متاحة مؤقتاً.</p>}
@@ -148,7 +153,7 @@ export default function App() {
             <span>{multiTimeframe.decision.reason}</span>
           </div>
           <div className="levels-grid">
-            <div><small>اتفاق الأطر</small><b>{multiTimeframe.decision.agreement} / 4</b></div>
+            <div><small>الاتفاق الاتجاهي</small><b>{multiTimeframe.decision.directional_agreement ?? multiTimeframe.decision.agreement} / 4</b></div>
             <div><small>شرط توافق الأطر</small><b>3 / 4 على الأقل</b></div>
             <div><small>تأكيد إطار الساعة</small><b>{multiTimeframe.decision.reference_confirms ? 'مؤكد' : 'غير مؤكد'}</b></div>
             <div><small>تأكيد جودة الدخول</small><b>{multiTimeframe.decision.entry_quality_confirms ? 'متحقق' : 'غير متحقق'}</b></div>
@@ -156,7 +161,7 @@ export default function App() {
           <section className="quality-panel">
             <h4>تقييم جودة فرصة الدخول</h4>
             {multiTimeframe.decision.quality_score == null ? <p className="analysis-note">لا يوجد توافق اتجاهي LONG أو SHORT حالياً؛ لذلك لا نحسب درجة جودة دخول.</p> : <>
-              <div className="analysis-summary"><b>{multiTimeframe.decision.quality_score} / 5</b><span>{multiTimeframe.decision.quality_label}</span></div>
+              <div className="analysis-summary"><b>{multiTimeframe.decision.quality_score} / {multiTimeframe.decision.quality_max_score || 5}</b><span>{multiTimeframe.decision.quality_label}</span></div>
               <ul className="reason-list">{multiTimeframe.decision.quality_checks?.map((check,i)=><li key={i}>{check.passed ? '✓' : '—'} {check.name}: {check.passed ? 'متحقق' : 'غير متحقق'}</li>)}</ul>
             </>}
             <p className="analysis-note">يشترط المحرك درجة جودة لا تقل عن 3 من 5 مع تأكيد إطار الساعة قبل اعتماد LONG أو SHORT. التقييم تجريبي وليس احتمال نجاح أو ضماناً للربح.</p>
