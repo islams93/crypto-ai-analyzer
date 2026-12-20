@@ -100,4 +100,3 @@ async def market(
         ],
         "disclaimer": "Experimental indicator output; not financial advice.",
     }
-}
