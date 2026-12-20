@@ -78,7 +78,7 @@ export default function App() {
       <section className="overview">
         <div className="asset-title"><div className="coin-icon">{symbol.startsWith('BTC') ? '₿' : symbol.slice(0,1)}</div><div><b>{data.symbol}</b><small>السعر مقابل USDT</small></div></div>
         <div className="main-price"><strong>{money(data.price)}</strong><span className={change >= 0 ? 'positive' : 'negative'}>{change == null ? '—' : `${change >= 0 ? '+' : ''}${number(change)} (${number(changePct, 2)}%)`} <small>آخر شمعة</small></span></div>
-        <div className="signal-card"><small>الإشارة الفنية الأولية</small><b className={signal.toLowerCase()}>{signal}</b><span>تعتمد حالياً على EMA و RSI</span></div>
+        <div className="signal-card"><small>الإشارة الفنية</small><b className={signal.toLowerCase()}>{signal}</b><span>تحليل متعدد المؤشرات</span></div>
       </section>
 
       <section className="panel chart-panel">
@@ -96,6 +96,7 @@ export default function App() {
         <article><small>MACD Histogram</small><b>{number(indicators.macd_histogram, 5)}</b><span>زخم الاتجاه</span></article>
         <article><small>ADX · 14</small><b>{number(indicators.adx14)}</b><span>قوة الاتجاه</span></article>
         <article><small>ATR · 14</small><b>{money(indicators.atr14)}</b><span>مقياس التذبذب</span></article>
+        <article><small>Bollinger Bands</small><b>{money(indicators.bollinger_upper)} / {money(indicators.bollinger_lower)}</b><span>النطاق العلوي والسفلي</span></article>
         <article><small>حجم التداول</small><b>{number(latest?.volume, 4)}</b><span>حجم آخر شمعة</span></article>
       </section>
 
