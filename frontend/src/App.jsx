@@ -152,6 +152,14 @@ export default function App() {
             <div><small>شرط القرار</small><b>3 / 4 على الأقل</b></div>
             <div><small>تأكيد إطار الساعة</small><b>{multiTimeframe.decision.reference_confirms ? 'مؤكد' : 'غير مؤكد'}</b></div>
           </div>
+          <section className="quality-panel">
+            <h4>تقييم جودة فرصة الدخول</h4>
+            {multiTimeframe.decision.quality_score == null ? <p className="analysis-note">لا يوجد توافق اتجاهي LONG أو SHORT حالياً؛ لذلك لا نحسب درجة جودة دخول.</p> : <>
+              <div className="analysis-summary"><b>{multiTimeframe.decision.quality_score} / 5</b><span>{multiTimeframe.decision.quality_label}</span></div>
+              <ul className="reason-list">{multiTimeframe.decision.quality_checks?.map((check,i)=><li key={i}>{check.passed ? '✓' : '—'} {check.name}: {check.passed ? 'متحقق' : 'غير متحقق'}</li>)}</ul>
+            </>}
+            <p className="analysis-note">هذا تقييم معلوماتي تجريبي وليس احتمال نجاح أو ضماناً للربح، ولا يغيّر شروط قرار الدخول.</p>
+          </section>
           <div className="decision-columns">
             <div><h4>العوامل المؤيدة</h4><ul className="reason-list">{multiTimeframe.decision.supporting_factors?.length ? multiTimeframe.decision.supporting_factors.map((v,i)=><li key={i}>{v}</li>) : <li>لا يوجد اتجاه يحظى بتأييد كافٍ.</li>}</ul></div>
             <div><h4>العوامل المتعارضة</h4><ul className="reason-list">{multiTimeframe.decision.conflicting_factors?.length ? multiTimeframe.decision.conflicting_factors.map((v,i)=><li key={i}>{v}</li>) : <li>لا يوجد تعارض بين الأطر.</li>}</ul></div>
