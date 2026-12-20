@@ -208,6 +208,9 @@ async def multi_timeframe(
         "required_agreement": 3,
         "reference_interval": "1h",
         "reference_confirms": reference_confirms,
+        "quality_score": quality_score,
+        "quality_label": quality_label,
+        "quality_checks": quality_checks,
         "reason": decision_reason,
         "supporting_factors": [
             f'{item["interval"]}: {item["signal"]} ({item["signal_strength"]})'
