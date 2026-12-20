@@ -1,3 +1,6 @@
+from math import sqrt
+
+
 def ema(values, period):
     if len(values) < period:
         return [None] * len(values)
@@ -11,11 +14,19 @@ def ema(values, period):
     return out
 
 
+def sma(values, period):
+    out = [None] * len(values)
+    for i in range(period - 1, len(values)):
+        window = values[i - period + 1:i + 1]
+        out[i] = sum(window) / period
+    return out
+
+
 def rsi(values, period=14):
     if len(values) <= period:
         return [None] * len(values)
-    gains = [max(values[i] - values[i-1], 0) for i in range(1, len(values))]
-    losses = [max(values[i-1] - values[i], 0) for i in range(1, len(values))]
+    gains = [max(values[i] - values[i - 1], 0) for i in range(1, len(values))]
+    losses = [max(values[i - 1] - values[i], 0) for i in range(1, len(values))]
     avg_gain = sum(gains[:period]) / period
     avg_loss = sum(losses[:period]) / period
     out = [None] * period
@@ -25,3 +36,169 @@ def rsi(values, period=14):
         avg_loss = (avg_loss * (period - 1) + losses[i]) / period
         out.append(100 if avg_loss == 0 else 100 - 100 / (1 + avg_gain / avg_loss))
     return out
+
+
+def macd(values, fast=12, slow=26, signal_period=9):
+    fast_line, slow_line = ema(values, fast), ema(values, slow)
+    line = [None if a is None or b is None else a - b for a, b in zip(fast_line, slow_line)]
+    valid = [v for v in line if v is not None]
+    signal_valid = ema(valid, signal_period)
+    signal = [None] * (len(line) - len(signal_valid)) + signal_valid
+    hist = [None if a is None or b is None else a - b for a, b in zip(line, signal)]
+    return line, signal, hist
+
+
+def bollinger(values, period=20, multiplier=2):
+    middle = sma(values, period)
+    upper, lower = [], []
+    for i, mid in enumerate(middle):
+        if mid is None:
+            upper.append(None)
+            lower.append(None)
+            continue
+        window = values[i - period + 1:i + 1]
+        deviation = sqrt(sum((v - mid) ** 2 for v in window) / period)
+        upper.append(mid + multiplier * deviation)
+        lower.append(mid - multiplier * deviation)
+    return upper, middle, lower
+
+
+def true_ranges(highs, lows, closes):
+    result = []
+    for i, (high, low) in enumerate(zip(highs, lows)):
+        result.append(high - low if i == 0 else max(
+            high - low, abs(high - closes[i - 1]), abs(low - closes[i - 1])
+        ))
+    return result
+
+
+def atr(highs, lows, closes, period=14):
+    tr = true_ranges(highs, lows, closes)
+    out = [None] * len(tr)
+    if len(tr) < period:
+        return out
+    current = sum(tr[:period]) / period
+    out[period - 1] = current
+    for i in range(period, len(tr)):
+        current = (current * (period - 1) + tr[i]) / period
+        out[i] = current
+    return out
+
+
+def adx(highs, lows, closes, period=14):
+    size = len(closes)
+    result = [None] * size
+    if size < period * 2:
+        return result
+    plus_dm, minus_dm, tr = [0.0], [0.0], [highs[0] - lows[0]]
+    for i in range(1, size):
+        up = highs[i] - highs[i - 1]
+        down = lows[i - 1] - lows[i]
+        plus_dm.append(up if up > down and up > 0 else 0.0)
+        minus_dm.append(down if down > up and down > 0 else 0.0)
+        tr.append(max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])))
+    smooth_tr = sum(tr[1:period + 1])
+    smooth_plus = sum(plus_dm[1:period + 1])
+    smooth_minus = sum(minus_dm[1:period + 1])
+    dx_values = []
+    for i in range(period, size):
+        if i > period:
+            smooth_tr = smooth_tr - smooth_tr / period + tr[i]
+            smooth_plus = smooth_plus - smooth_plus / period + plus_dm[i]
+            smooth_minus = smooth_minus - smooth_minus / period + minus_dm[i]
+        pdi = 100 * smooth_plus / smooth_tr if smooth_tr else 0
+        mdi = 100 * smooth_minus / smooth_tr if smooth_tr else 0
+        denom = pdi + mdi
+        dx_values.append(100 * abs(pdi - mdi) / denom if denom else 0)
+    if len(dx_values) < period:
+        return result
+    current = sum(dx_values[:period]) / period
+    result[period * 2 - 1] = current
+    for j in range(period, len(dx_values)):
+        current = (current * (period - 1) + dx_values[j]) / period
+        result[period + j] = current
+    return result
+
+
+def _nearest_levels(highs, lows, price, lookback=100):
+    recent_highs = highs[-lookback:]
+    recent_lows = lows[-lookback:]
+    resistance = [recent_highs[i] for i in range(1, len(recent_highs) - 1)
+                  if recent_highs[i] >= recent_highs[i - 1] and recent_highs[i] > recent_highs[i + 1]]
+    support = [recent_lows[i] for i in range(1, len(recent_lows) - 1)
+               if recent_lows[i] <= recent_lows[i - 1] and recent_lows[i] < recent_lows[i + 1]]
+    below = [v for v in support if v < price]
+    above = [v for v in resistance if v > price]
+    return (max(below) if below else min(recent_lows),
+            min(above) if above else max(recent_highs))
+
+
+def analyze(highs, lows, closes):
+    fast, medium, long = ema(closes, 20), ema(closes, 50), ema(closes, 200)
+    rs = rsi(closes, 14)
+    macd_line, macd_signal, macd_hist = macd(closes)
+    bb_upper, bb_middle, bb_lower = bollinger(closes)
+    atr_values = atr(highs, lows, closes)
+    adx_values = adx(highs, lows, closes)
+    i = len(closes) - 1
+    price = closes[i]
+    current = {
+        "ema20": fast[i], "ema50": medium[i], "ema200": long[i],
+        "rsi14": rs[i], "macd": macd_line[i], "macd_signal": macd_signal[i],
+        "macd_histogram": macd_hist[i], "bollinger_upper": bb_upper[i],
+        "bollinger_middle": bb_middle[i], "bollinger_lower": bb_lower[i],
+        "atr14": atr_values[i], "adx14": adx_values[i],
+    }
+    score, reasons = 0, []
+    if fast[i] is not None and medium[i] is not None:
+        if fast[i] > medium[i]:
+            score += 1
+            reasons.append("EMA 20 أعلى من EMA 50: ميل صاعد")
+        elif fast[i] < medium[i]:
+            score -= 1
+            reasons.append("EMA 20 أدنى من EMA 50: ميل هابط")
+    if long[i] is not None:
+        if price > long[i]:
+            score += 1
+            reasons.append("السعر أعلى EMA 200: الاتجاه العام إيجابي")
+        else:
+            score -= 1
+            reasons.append("السعر أدنى EMA 200: الاتجاه العام سلبي")
+    if macd_hist[i] is not None:
+        if macd_hist[i] > 0:
+            score += 1
+            reasons.append("MACD إيجابي")
+        elif macd_hist[i] < 0:
+            score -= 1
+            reasons.append("MACD سلبي")
+    if rs[i] is not None:
+        if 50 < rs[i] < 70:
+            score += 1
+            reasons.append("RSI يدعم الزخم الصاعد دون تشبع شراء")
+        elif 30 < rs[i] < 50:
+            score -= 1
+            reasons.append("RSI يشير إلى زخم أضعف")
+        elif rs[i] >= 70:
+            reasons.append("RSI في منطقة تشبع شراء محتملة")
+        elif rs[i] <= 30:
+            reasons.append("RSI في منطقة تشبع بيع محتملة")
+    if adx_values[i] is not None:
+        reasons.append("قوة الاتجاه جيدة (ADX)" if adx_values[i] >= 20 else "قوة الاتجاه ضعيفة أو السوق عرضي (ADX)")
+    signal = "LONG" if score >= 3 else "SHORT" if score <= -3 else "WAIT"
+    support, resistance = _nearest_levels(highs, lows, price)
+    volatility = atr_values[i]
+    risk = None
+    if volatility is not None:
+        if signal == "LONG":
+            risk = {"entry": price, "stop_loss": price - 1.5 * volatility,
+                    "target_1": price + 2 * volatility, "target_2": price + 3 * volatility}
+        elif signal == "SHORT":
+            risk = {"entry": price, "stop_loss": price + 1.5 * volatility,
+                    "target_1": price - 2 * volatility, "target_2": price - 3 * volatility}
+    return {
+        "signal": signal, "score": score, "max_score": 4, "indicators": current,
+        "levels": {"support": support, "resistance": resistance},
+        "risk_plan": risk, "reasons": reasons,
+        "market_state": "اتجاه قوي" if adx_values[i] is not None and adx_values[i] >= 25 else "اتجاه ضعيف أو عرضي",
+        "volatility_percent": (volatility / price * 100) if volatility is not None and price else None,
+    }
