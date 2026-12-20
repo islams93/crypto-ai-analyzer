@@ -307,5 +307,164 @@ async def backtest(
     }
 
 
+@app.get("/api/backtest/multi-timeframe")
+async def multi_timeframe_backtest(
+    symbol: str = Query("BTCUSDT", pattern=r"^[A-Z0-9]{5,20}$"),
+    limit: int = Query(1000, ge=500, le=1000),
+    fee_percent_each_side: float = Query(0.1, ge=0, le=1),
+    slippage_percent_each_side: float = Query(0.05, ge=0, le=1),
+):
+    """Walk-forward simulation of the live 3-of-4 timeframe decision rules.
+    Signals use only candles closed by the 15m decision candle; entry is next 15m open.
+    """
+    timeframes = ["15m", "1h", "4h", "1d"]
+    async with httpx.AsyncClient(timeout=httpx.Timeout(40.0, connect=10.0),
+                                 headers={"User-Agent": "CryptoAIAnalyzer/0.4"},
+                                 follow_redirects=True) as client:
+        candle_sets = await asyncio.gather(
+            *(fetch_klines(client, symbol, timeframe, limit) for timeframe in timeframes)
+        )
+
+    base_rows = candle_sets[0]
+    # Precompute closed-candle prefixes by timestamp; higher-timeframe bars are never
+    # allowed into a decision before their close time.
+    indices = [0, 0, 0, 0]
+    trades = []
+    equity = peak = 1.0
+    max_drawdown = gross_profit = gross_loss = 0.0
+    wins = losses = 0
+    skipped = {"insufficient_history": 0, "no_consensus": 0, "quality_filter": 0}
+    i = 220
+    fee_and_slippage = (fee_percent_each_side + slippage_percent_each_side) / 100.0
+
+    while i < len(base_rows) - 21:
+        decision_close_time = int(base_rows[i][6])
+        analyses = []
+        enough = True
+        for tf_index, rows in enumerate(candle_sets):
+            while indices[tf_index] < len(rows) and int(rows[indices[tf_index]][6]) <= decision_close_time:
+                indices[tf_index] += 1
+            count = indices[tf_index]
+            if count < 220:
+                enough = False
+                break
+            _, result = analyze_rows(rows[:count])
+            analyses.append(result)
+        if not enough:
+            skipped["insufficient_history"] += 1
+            i += 1
+            continue
+
+        votes = {"LONG": 0, "SHORT": 0, "WAIT": 0}
+        for result in analyses:
+            votes[result["signal"]] += 1
+        consensus = "LONG" if votes["LONG"] >= 3 else "SHORT" if votes["SHORT"] >= 3 else "WAIT"
+        if consensus == "WAIT":
+            skipped["no_consensus"] += 1
+            i += 1
+            continue
+
+        reference = analyses[1]  # 1h
+        four_hour = analyses[2]
+        ref_ind = reference["indicators"]
+        checks = [
+            reference["signal"] == consensus,
+            four_hour["signal"] == consensus,
+            ref_ind["adx14"] is not None and ref_ind["adx14"] >= 20,
+            ref_ind["volume_ratio"] is not None and ref_ind["volume_ratio"] >= 1.2,
+            ref_ind["rsi14"] is not None and (
+                ref_ind["rsi14"] > 50 if consensus == "LONG" else ref_ind["rsi14"] < 50
+            ),
+        ]
+        if reference["signal"] != consensus or sum(checks) < 3:
+            skipped["quality_filter"] += 1
+            i += 1
+            continue
+
+        atr_value = ref_ind["atr14"]
+        if atr_value is None or atr_value <= 0:
+            skipped["quality_filter"] += 1
+            i += 1
+            continue
+
+        entry_index = i + 1
+        entry = float(base_rows[entry_index][1])
+        stop_distance = 1.5 * atr_value
+        target_distance = 2.0 * atr_value
+        if consensus == "LONG":
+            stop, target = entry - stop_distance, entry + target_distance
+        else:
+            stop, target = entry + stop_distance, entry - target_distance
+
+        exit_index = min(entry_index + 20, len(base_rows) - 1)
+        exit_price = float(base_rows[exit_index][4])
+        exit_reason = "انتهاء مدة الاحتفاظ"
+        for j in range(entry_index, exit_index + 1):
+            high, low = float(base_rows[j][2]), float(base_rows[j][3])
+            if consensus == "LONG":
+                stop_hit, target_hit = low <= stop, high >= target
+            else:
+                stop_hit, target_hit = high >= stop, low <= target
+            if stop_hit:
+                exit_price, exit_index, exit_reason = stop, j, "وقف الخسارة"
+                break
+            if target_hit:
+                exit_price, exit_index, exit_reason = target, j, "الهدف"
+                break
+
+        gross = ((exit_price - entry) / entry if consensus == "LONG"
+                 else (entry - exit_price) / entry)
+        net = gross - 2 * fee_and_slippage
+        equity *= (1 + net)
+        peak = max(peak, equity)
+        max_drawdown = max(max_drawdown, (peak - equity) / peak)
+        if net > 0:
+            wins += 1
+            gross_profit += net
+        else:
+            losses += 1
+            gross_loss += abs(net)
+        trades.append({
+            "direction": consensus,
+            "entry_time": int(base_rows[entry_index][0]),
+            "exit_time": int(base_rows[exit_index][0]),
+            "entry": round(entry, 8), "exit": round(exit_price, 8),
+            "net_return_percent": round(net * 100, 4),
+            "exit_reason": exit_reason,
+            "votes": votes.copy(),
+            "quality_score": sum(checks), "quality_max_score": 5,
+        })
+        i = exit_index + 1
+
+    count = len(trades)
+    average = sum(t["net_return_percent"] for t in trades) / count if count else 0.0
+    return {
+        "symbol": symbol, "entry_timeframe": "15m",
+        "decision_timeframes": timeframes,
+        "candles_tested_15m": len(base_rows),
+        "trades_count": count, "wins": wins, "losses": losses,
+        "win_rate_percent": round(wins / count * 100, 2) if count else None,
+        "net_return_percent": round((equity - 1) * 100, 2),
+        "average_trade_percent": round(average, 4),
+        "profit_factor": round(gross_profit / gross_loss, 3) if gross_loss else (None if not gross_profit else "infinite"),
+        "max_drawdown_percent": round(max_drawdown * 100, 2),
+        "skipped_decisions": skipped,
+        "assumptions": {
+            "entry": "next 15m candle open after the 15m signal candle closes",
+            "consensus": "at least 3 of 4 timeframes agree",
+            "entry_quality": "1h confirmation plus at least 3 of 5 live quality checks",
+            "stop": "1.5 x 1h ATR(14)",
+            "target": "2.0 x 1h ATR(14)",
+            "max_holding_15m_candles": 20,
+            "fee_percent_each_side": fee_percent_each_side,
+            "slippage_percent_each_side": slippage_percent_each_side,
+            "same_candle_rule": "stop loss assumed first if stop and target are both touched",
+            "no_lookahead": "each timeframe uses only candles whose close time is at or before the 15m decision candle close",
+        },
+        "recent_trades": trades[-30:],
+        "warning": "Walk-forward historical simulation of the current rule set; not independently validated and not a prediction of future returns."
+    }
+
+
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
