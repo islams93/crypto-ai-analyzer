@@ -35,3 +35,12 @@
 .component-grid span{color:#aebdd1}
 .component-grid b{font-size:10px;white-space:nowrap}
 @media(max-width:480px){.component-grid{grid-template-columns:1fr}.component-grid>div{font-size:10px}}
+
+
+/* Market structure and historical simulation */
+.quality-panel{margin-top:14px;padding:14px;border:1px solid #293a52;border-radius:12px;background:#0b1423}
+.quality-panel h4{margin:0 0 10px;font-size:13px}
+.analysis-panel .table-scroll{margin-top:12px;border:1px solid #293a52;border-radius:10px}
+.analysis-panel table{min-width:620px}
+.analysis-panel td,.analysis-panel th{padding:10px 12px}
+@media(max-width:700px){.analysis-summary{align-items:flex-start;flex-wrap:wrap}.analysis-summary b{font-size:18px}.analysis-panel .panel-heading{gap:8px;align-items:flex-start}}
