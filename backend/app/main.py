@@ -184,6 +184,23 @@ async def multi_timeframe(
         decision_reason = "يوجد توافق في أغلبية الأطر، لكن إطار الساعة لا يؤكد الاتجاه؛ ننتظر تأكيداً إضافياً."
     else:
         decision_reason = f"اتفق {votes_for} من 4 أطر زمنية، وإطار الساعة يؤكد الاتجاه."
+    # Informational setup-quality score: five independent confirmations.
+    # It is only calculated when a directional consensus exists.
+    quality_checks = []
+    quality_score = None
+    quality_label = "لا توجد فرصة اتجاهية لتقييمها"
+    if overall in ("LONG", "SHORT"):
+        four_hour = next((item for item in results if item["interval"] == "4h"), None)
+        direction_matches = lambda item: bool(item and item["signal"] == overall)
+        quality_checks = [
+            {"name": "تأكيد إطار الساعة", "passed": direction_matches(reference)},
+            {"name": "تأكيد إطار 4 ساعات", "passed": direction_matches(four_hour)},
+            {"name": "قوة الاتجاه (ADX)", "passed": bool(reference and reference.get("adx14") is not None and reference["adx14"] >= 20)},
+            {"name": "تأكيد حجم التداول", "passed": bool(reference and reference.get("volume_ratio") is not None and reference["volume_ratio"] >= 1.2)},
+            {"name": "توافق RSI مع الاتجاه", "passed": bool(reference and reference.get("rsi14") is not None and (reference["rsi14"] > 50 if overall == "LONG" else reference["rsi14"] < 50))},
+        ]
+        quality_score = sum(1 for check in quality_checks if check["passed"])
+        quality_label = "جيدة جداً" if quality_score >= 4 else "متوسطة" if quality_score >= 3 else "ضعيفة"
     decision = {
         "action": overall if reference_confirms else "WAIT",
         "consensus": overall,
