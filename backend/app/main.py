@@ -149,6 +149,10 @@ async def multi_timeframe(
                 "adx14": result["indicators"]["adx14"],
                 "signal_strength": result["signal_strength"],
                 "volume_ratio": result["indicators"]["volume_ratio"],
+                "reasons": result["reasons"],
+                "risk_plan": result["risk_plan"],
+                "levels": result["levels"],
+                "volatility_percent": result["volatility_percent"],
             })
     votes = {"LONG": 0, "SHORT": 0, "WAIT": 0}
     for item in results:
@@ -159,9 +163,46 @@ async def multi_timeframe(
         overall = "SHORT"
     else:
         overall = "WAIT"
+    # The decision engine requires at least 3 of 4 timeframe votes.
+    # It uses the 1h plan as the reference plan; if 1h does not confirm
+    # the consensus direction, it withholds entry levels and keeps the user cautious.
+    votes_for = votes[overall] if overall in ("LONG", "SHORT") else 0
+    reference = next((item for item in results if item["interval"] == "1h"), None)
+    reference_confirms = bool(reference and reference["signal"] == overall and overall in ("LONG", "SHORT"))
+    if overall == "WAIT":
+        decision_reason = "لا يوجد اتفاق كافٍ بين الأطر الزمنية؛ القرار هو الانتظار."
+    elif not reference_confirms:
+        decision_reason = "يوجد توافق في أغلبية الأطر، لكن إطار الساعة لا يؤكد الاتجاه؛ ننتظر تأكيداً إضافياً."
+    else:
+        decision_reason = f"اتفق {votes_for} من 4 أطر زمنية، وإطار الساعة يؤكد الاتجاه."
+    decision = {
+        "action": overall if reference_confirms else "WAIT",
+        "consensus": overall,
+        "agreement": votes_for,
+        "required_agreement": 3,
+        "reference_interval": "1h",
+        "reference_confirms": reference_confirms,
+        "reason": decision_reason,
+        "supporting_factors": [
+            f'{item["interval"]}: {item["signal"]} ({item["signal_strength"]})'
+            for item in results if item["signal"] == overall and overall in ("LONG", "SHORT")
+        ],
+        "conflicting_factors": [
+            f'{item["interval"]}: {item["signal"]}'
+            for item in results if item["signal"] != overall
+        ],
+        "risk_plan": reference["risk_plan"] if reference_confirms else None,
+        "levels": reference["levels"] if reference else None,
+        "conditions": [
+            "إعادة التقييم عند إغلاق شمعة جديدة.",
+            "لا تعتمد الإشارة إذا أصبحت بيانات السوق غير متاحة أو متأخرة.",
+            "تجنب الدخول إذا انعكس توافق الأطر الزمنية."
+        ],
+    }
     return {
         "symbol": symbol,
         "timeframes": results,
+        "decision": decision,
         "overall_signal": overall,
         "agreement": max(votes["LONG"], votes["SHORT"]),
         "total_timeframes": len(results),
