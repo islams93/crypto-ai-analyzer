@@ -27,7 +27,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [updated, setUpdated] = useState(null);
-  const [multiTimeframe, setMultiTimeframe] = useState(null);\n  const [backtest, setBacktest] = useState(null);
+  const [multiTimeframe, setMultiTimeframe] = useState(null);
+  const [backtest, setBacktest] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
