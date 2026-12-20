@@ -103,11 +103,12 @@ export default function App() {
         <article><small>ATR · 14</small><b>{money(indicators.atr14)}</b><span>مقياس التذبذب</span></article>
         <article><small>Bollinger Bands</small><b>{money(indicators.bollinger_upper)} / {money(indicators.bollinger_lower)}</b><span>النطاق العلوي والسفلي</span></article>
         <article><small>حجم التداول</small><b>{number(latest?.volume, 4)}</b><span>حجم آخر شمعة</span></article>
+        <article><small>Volume Ratio</small><b>{indicators.volume_ratio == null ? "—" : number(indicators.volume_ratio, 2) + "x"}</b><span>مقارنة بمتوسط 20 شمعة</span></article>
       </section>
 
       <section className="panel analysis-panel">
         <div className="panel-heading"><div><h3>نتيجة التحليل وأسبابه</h3><p>تجميع عدة مؤشرات فنية لتقليل الاعتماد على إشارة واحدة</p></div><span className={`score-pill ${signal.toLowerCase()}`}>{analysis.score ?? 0} / {analysis.max_score ?? 4}</span></div>
-        <div className="analysis-summary"><b className={signal.toLowerCase()}>{signal}</b><span>{analysis.market_state || '—'}</span></div>
+        <div className="analysis-summary"><b className={signal.toLowerCase()}>{signal}</b><span>{analysis.market_state || '—'}</span><span>قوة توافق المؤشرات: {analysis.signal_strength || '—'}</span></div>
         <ul className="reason-list">{(analysis.reasons || []).map((reason, index) => <li key={index}>{reason}</li>)}</ul>
         <div className="levels-grid">
           <div><small>الدعم التقريبي</small><b>{money(analysis.levels?.support)}</b></div>
@@ -119,15 +120,18 @@ export default function App() {
           <div><small>وقف خسارة حسابي</small><b>{money(analysis.risk_plan.stop_loss)}</b></div>
           <div><small>الهدف الأول</small><b>{money(analysis.risk_plan.target_1)}</b></div>
           <div><small>الهدف الثاني</small><b>{money(analysis.risk_plan.target_2)}</b></div>
+          <div><small>العائد إلى المخاطرة · الهدف 1</small><b>1 : {number(analysis.risk_plan.risk_reward_1)}</b></div>
+          <div><small>العائد إلى المخاطرة · الهدف 2</small><b>1 : {number(analysis.risk_plan.risk_reward_2)}</b></div>
+          <div><small>مسافة وقف الخسارة</small><b>{number(analysis.risk_plan.stop_distance_percent)}%</b></div>
         </div>}
-        <p className="analysis-note">المستويات وخطة المخاطر تقديرات حسابية مبنية على ATR والبيانات السابقة، وليست أوامر تداول أو توصية مضمونة.</p>
+        <p className="analysis-note">{analysis.signal_strength_note || "قوة الإشارة وصف لتوافق المؤشرات وليست احتمال نجاح."} المستويات وخطة المخاطر تقديرات حسابية مبنية على ATR والبيانات السابقة، وليست أوامر تداول أو توصية مضمونة.</p>
       </section>
 
       <section className="panel analysis-panel">
         <div className="panel-heading"><div><h3>توافق الأطر الزمنية</h3><p>مقارنة الإشارات عبر 15 دقيقة وساعة و4 ساعات ويوم</p></div><span className={`score-pill ${(multiTimeframe?.overall_signal || 'WAIT').toLowerCase()}`}>{multiTimeframe?.overall_signal || '—'}</span></div>
         {multiTimeframe ? <>
           <div className="levels-grid">
-            {multiTimeframe.timeframes.map(item => <div key={item.interval}><small>{item.interval}</small><b className={item.signal.toLowerCase()}>{item.signal}</b><span>RSI {number(item.rsi14)} · ADX {number(item.adx14)}</span></div>)}
+            {multiTimeframe.timeframes.map(item => <div key={item.interval}><small>{item.interval}</small><b className={item.signal.toLowerCase()}>{item.signal}</b><span>قوة: {item.signal_strength || "—"}</span><span>RSI {number(item.rsi14)} · ADX {number(item.adx14)}</span></div>)}
           </div>
           <p className="analysis-note">الإشارة الموحدة تتطلب اتفاق 3 أطر زمنية على الأقل. حالياً: {multiTimeframe.votes.LONG} صعود، {multiTimeframe.votes.SHORT} هبوط، {multiTimeframe.votes.WAIT} انتظار.</p>
         </> : <p className="analysis-note">جارٍ تحميل مقارنة الأطر الزمنية أو أن البيانات غير متاحة مؤقتاً.</p>}
