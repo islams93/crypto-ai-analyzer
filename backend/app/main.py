@@ -77,7 +77,8 @@ async def market(
 
     highs = [float(row[2]) for row in rows]
     lows = [float(row[3]) for row in rows]
-    analysis = analyze(highs, lows, closes)
+    volumes = [float(row[5]) for row in rows]
+    analysis = analyze(highs, lows, closes, volumes)
     signal = analysis["signal"]
 
     return {
@@ -136,7 +137,8 @@ async def multi_timeframe(
             closes = [float(row[4]) for row in rows]
             highs = [float(row[2]) for row in rows]
             lows = [float(row[3]) for row in rows]
-            result = analyze(highs, lows, closes)
+            volumes = [float(row[5]) for row in rows]
+            result = analyze(highs, lows, closes, volumes)
             results.append({
                 "interval": timeframe,
                 "price": closes[-1],
@@ -145,6 +147,8 @@ async def multi_timeframe(
                 "market_state": result["market_state"],
                 "rsi14": result["indicators"]["rsi14"],
                 "adx14": result["indicators"]["adx14"],
+                "signal_strength": result["signal_strength"],
+                "volume_ratio": result["indicators"]["volume_ratio"],
             })
     votes = {"LONG": 0, "SHORT": 0, "WAIT": 0}
     for item in results:
