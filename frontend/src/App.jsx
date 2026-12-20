@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const API = import.meta.env.VITE_API_URL || 'https://crypto-ai-analyzer-oq0h.onrender.com';
+const API = import.meta.env.VITE_API_URL || '';
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'];
 const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const number = (value, digits = 2) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value);
