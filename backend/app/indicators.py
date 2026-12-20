@@ -133,7 +133,7 @@ def _nearest_levels(highs, lows, price, lookback=100):
             min(above) if above else max(recent_highs))
 
 
-def analyze(highs, lows, closes):
+def analyze(highs, lows, closes, volumes=None):
     fast, medium, long = ema(closes, 20), ema(closes, 50), ema(closes, 200)
     rs = rsi(closes, 14)
     macd_line, macd_signal, macd_hist = macd(closes)
@@ -142,7 +142,12 @@ def analyze(highs, lows, closes):
     adx_values = adx(highs, lows, closes)
     i = len(closes) - 1
     price = closes[i]
+    volume_ratio = None
+    if volumes is not None and len(volumes) >= 21:
+        baseline_volume = sum(volumes[-21:-1]) / 20
+        volume_ratio = volumes[-1] / baseline_volume if baseline_volume > 0 else None
     current = {
+        "volume_ratio": volume_ratio,
         "ema20": fast[i], "ema50": medium[i], "ema200": long[i],
         "rsi14": rs[i], "macd": macd_line[i], "macd_signal": macd_signal[i],
         "macd_histogram": macd_hist[i], "bollinger_upper": bb_upper[i],
@@ -182,6 +187,8 @@ def analyze(highs, lows, closes):
             reasons.append("RSI في منطقة تشبع شراء محتملة")
         elif rs[i] <= 30:
             reasons.append("RSI في منطقة تشبع بيع محتملة")
+    if volume_ratio is not None:
+        reasons.append("حجم التداول أعلى من متوسط 20 شمعة" if volume_ratio >= 1.2 else "حجم التداول دون تأكيد مرتفع" if volume_ratio < 0.8 else "حجم التداول قريب من متوسطه")
     if adx_values[i] is not None:
         if adx_values[i] >= 25:
             reasons.append("قوة الاتجاه مرتفعة (ADX)")
@@ -196,12 +203,19 @@ def analyze(highs, lows, closes):
     if volatility is not None:
         if signal == "LONG":
             risk = {"entry": price, "stop_loss": price - 1.5 * volatility,
-                    "target_1": price + 2 * volatility, "target_2": price + 3 * volatility}
+                    "target_1": price + 2 * volatility, "target_2": price + 3 * volatility,
+                    "risk_reward_1": round(2 / 1.5, 2), "risk_reward_2": 2.0,
+                    "stop_distance_percent": (1.5 * volatility / price * 100) if price else None}
         elif signal == "SHORT":
             risk = {"entry": price, "stop_loss": price + 1.5 * volatility,
-                    "target_1": price - 2 * volatility, "target_2": price - 3 * volatility}
+                    "target_1": price - 2 * volatility, "target_2": price - 3 * volatility,
+                    "risk_reward_1": round(2 / 1.5, 2), "risk_reward_2": 2.0,
+                    "stop_distance_percent": (1.5 * volatility / price * 100) if price else None}
     return {
-        "signal": signal, "score": score, "max_score": 4, "indicators": current,
+        "signal": signal, "score": score, "max_score": 4,
+        "signal_strength": ("قوية" if abs(score) == 4 and adx_values[i] is not None and adx_values[i] >= 25 else "متوسطة" if abs(score) >= 3 else "ضعيفة"),
+        "signal_strength_note": "تصنيف وصفي لقوة توافق المؤشرات، وليس احتمال نجاح أو ضماناً للربح.",
+        "indicators": current,
         "levels": {"support": support, "resistance": resistance},
         "risk_plan": risk, "reasons": reasons,
         "market_state": ("اتجاه قوي" if adx_values[i] >= 25 else "اتجاه متوسط" if adx_values[i] >= 20 else "اتجاه ضعيف أو عرضي") if adx_values[i] is not None else "بيانات ADX غير كافية",
