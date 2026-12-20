@@ -166,7 +166,7 @@ async def multi_timeframe(
     # The decision engine requires at least 3 of 4 timeframe votes.
     # It uses the 1h plan as the reference plan; if 1h does not confirm
     # the consensus direction, it withholds entry levels and keeps the user cautious.
-    votes_for = votes[overall] if overall in ("LONG", "SHORT") else 0
+    votes_for = votes[overall]
     reference = next((item for item in results if item["interval"] == "1h"), None)
     reference_confirms = bool(reference and reference["signal"] == overall and overall in ("LONG", "SHORT"))
     if overall == "WAIT":
@@ -185,7 +185,7 @@ async def multi_timeframe(
         "reason": decision_reason,
         "supporting_factors": [
             f'{item["interval"]}: {item["signal"]} ({item["signal_strength"]})'
-            for item in results if item["signal"] == overall and overall in ("LONG", "SHORT")
+            for item in results if item["signal"] == overall
         ],
         "conflicting_factors": [
             f'{item["interval"]}: {item["signal"]}'
