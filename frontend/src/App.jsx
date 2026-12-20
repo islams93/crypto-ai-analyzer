@@ -46,6 +46,8 @@ export default function App() {
   useEffect(() => { load(); }, [load]);
 
   const signal = data?.signal || 'WAIT';
+  const analysis = data?.analysis || {};
+  const indicators = analysis.indicators || {};
   const latest = data?.candles?.at(-1);
   const previous = data?.candles?.at(-2);
   const change = latest && previous ? latest.close - previous.close : null;
@@ -85,12 +87,34 @@ export default function App() {
         <div className="chart-foot"><span>أعلى سعر بالبيانات: <b>{money(Math.max(...data.candles.slice(-48).map(c => c.high)))}</b></span><span>أدنى سعر: <b>{money(Math.min(...data.candles.slice(-48).map(c => c.low)))}</b></span></div>
       </section>
 
-      <div className="section-title"><h3>المؤشرات الفنية</h3><span>Technical indicators</span></div>
+      <div className="section-title"><h3>التحليل الفني المتقدم</h3><span>Technical analysis</span></div>
       <section className="metrics">
-        <article><small>RSI · 14</small><b>{number(data.rsi14)}</b><span>{data.rsi14 < 30 ? 'تشبع بيع محتمل' : data.rsi14 > 70 ? 'تشبع شراء محتمل' : 'ضمن النطاق المتوسط'}</span><div className="meter"><i style={{width: `${Math.max(0, Math.min(100, data.rsi14 || 0))}%`}}/></div></article>
-        <article><small>EMA · 12</small><b>{money(data.ema12)}</b><span>المتوسط المتحرك السريع</span></article>
-        <article><small>EMA · 26</small><b>{money(data.ema26)}</b><span>المتوسط المتحرك البطيء</span></article>
+        <article><small>RSI · 14</small><b>{number(indicators.rsi14 ?? data.rsi14)}</b><span>{indicators.rsi14 >= 70 ? 'تشبع شراء محتمل' : indicators.rsi14 <= 30 ? 'تشبع بيع محتمل' : 'مؤشر الزخم'}</span><div className="meter"><i style={{width: `${Math.max(0, Math.min(100, indicators.rsi14 ?? data.rsi14 ?? 0))}%`}}/></div></article>
+        <article><small>EMA · 20</small><b>{money(indicators.ema20)}</b><span>متوسط قصير المدى</span></article>
+        <article><small>EMA · 50</small><b>{money(indicators.ema50)}</b><span>متوسط متوسط المدى</span></article>
+        <article><small>EMA · 200</small><b>{money(indicators.ema200)}</b><span>الاتجاه طويل المدى</span></article>
+        <article><small>MACD Histogram</small><b>{number(indicators.macd_histogram, 5)}</b><span>زخم الاتجاه</span></article>
+        <article><small>ADX · 14</small><b>{number(indicators.adx14)}</b><span>قوة الاتجاه</span></article>
+        <article><small>ATR · 14</small><b>{money(indicators.atr14)}</b><span>مقياس التذبذب</span></article>
         <article><small>حجم التداول</small><b>{number(latest?.volume, 4)}</b><span>حجم آخر شمعة</span></article>
+      </section>
+
+      <section className="panel analysis-panel">
+        <div className="panel-heading"><div><h3>نتيجة التحليل وأسبابه</h3><p>تجميع عدة مؤشرات فنية لتقليل الاعتماد على إشارة واحدة</p></div><span className={`score-pill ${signal.toLowerCase()}`}>{analysis.score ?? 0} / {analysis.max_score ?? 4}</span></div>
+        <div className="analysis-summary"><b className={signal.toLowerCase()}>{signal}</b><span>{analysis.market_state || '—'}</span></div>
+        <ul className="reason-list">{(analysis.reasons || []).map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+        <div className="levels-grid">
+          <div><small>الدعم التقريبي</small><b>{money(analysis.levels?.support)}</b></div>
+          <div><small>المقاومة التقريبية</small><b>{money(analysis.levels?.resistance)}</b></div>
+          <div><small>التذبذب %</small><b>{number(analysis.volatility_percent, 2)}%</b></div>
+        </div>
+        {analysis.risk_plan && <div className="risk-grid">
+          <div><small>سعر مرجعي للدخول</small><b>{money(analysis.risk_plan.entry)}</b></div>
+          <div><small>وقف خسارة حسابي</small><b>{money(analysis.risk_plan.stop_loss)}</b></div>
+          <div><small>الهدف الأول</small><b>{money(analysis.risk_plan.target_1)}</b></div>
+          <div><small>الهدف الثاني</small><b>{money(analysis.risk_plan.target_2)}</b></div>
+        </div>}
+        <p className="analysis-note">المستويات وخطة المخاطر تقديرات حسابية مبنية على ATR والبيانات السابقة، وليست أوامر تداول أو توصية مضمونة.</p>
       </section>
 
       <section className="panel candles-panel"><div className="panel-heading"><div><h3>آخر الشموع</h3><p>بيانات الأسعار والحجم</p></div></div>
