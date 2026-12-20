@@ -123,6 +123,7 @@ async def multi_timeframe(symbol: str = Query("BTCUSDT", pattern=r"^[A-Z0-9]{5,2
             "stochastic_k": ind["stochastic_k"], "cci20": ind["cci20"],
             "obv_trend": ind["obv_trend"], "vwap20": ind["vwap20"],
             "reasons": result["reasons"], "component_checks": result["component_checks"],
+            "market_structure": result["market_structure"],
             "risk_plan": result["risk_plan"], "levels": result["levels"],
             "volatility_percent": result["volatility_percent"],
             "last_closed_candle_time": rows[-1][6],
@@ -200,6 +201,109 @@ async def multi_timeframe(symbol: str = Query("BTCUSDT", pattern=r"^[A-Z0-9]{5,2
         "method": "Seven-factor technical scoring per timeframe; 3-of-4 directional consensus, 1h confirmation and minimum 3/5 entry-quality checks.",
         "generated_at": int(time.time() * 1000),
         "disclaimer": "Analysis only. No trade execution and no guaranteed results.",
+    }
+
+
+@app.get("/api/backtest")
+async def backtest(
+    symbol: str = Query("BTCUSDT", pattern=r"^[A-Z0-9]{5,20}$"),
+    interval: str = "1h",
+    limit: int = Query(500, ge=300, le=500),
+    fee_percent: float = Query(0.1, ge=0, le=1),
+):
+    """Simple, conservative historical simulation; not a guarantee of future performance."""
+    if interval not in INTERVALS:
+        raise HTTPException(400, "Unsupported interval")
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=10.0),
+                                 headers={"User-Agent": "CryptoAIAnalyzer/0.3"},
+                                 follow_redirects=True) as client:
+        rows = await fetch_klines(client, symbol, interval, limit)
+
+    trades = []
+    equity = 1.0
+    peak = 1.0
+    max_drawdown = 0.0
+    gross_profit = 0.0
+    gross_loss = 0.0
+    wins = 0
+    losses = 0
+    i = 220
+    fee = fee_percent / 100
+    while i < len(rows) - 2:
+        history = rows[:i + 1]
+        closes, result = analyze_rows(history)
+        direction = result["signal"]
+        atr_value = result["indicators"]["atr14"]
+        if direction not in ("LONG", "SHORT") or atr_value is None or result["max_score"] < 5:
+            i += 1
+            continue
+
+        entry_index = i + 1
+        entry = float(rows[entry_index][1])
+        distance = 1.5 * atr_value
+        target_distance = 2.0 * atr_value
+        if direction == "LONG":
+            stop = entry - distance
+            target = entry + target_distance
+        else:
+            stop = entry + distance
+            target = entry - target_distance
+
+        exit_index = min(entry_index + 20, len(rows) - 1)
+        exit_price = float(rows[exit_index][4])
+        exit_reason = "انتهاء مدة الاحتفاظ"
+        for j in range(entry_index, exit_index + 1):
+            high, low = float(rows[j][2]), float(rows[j][3])
+            if direction == "LONG":
+                stop_hit, target_hit = low <= stop, high >= target
+            else:
+                stop_hit, target_hit = high >= stop, low <= target
+            if stop_hit:
+                exit_price, exit_index, exit_reason = stop, j, "وقف الخسارة"
+                break
+            if target_hit:
+                exit_price, exit_index, exit_reason = target, j, "الهدف الأول"
+                break
+
+        gross = (exit_price - entry) / entry if direction == "LONG" else (entry - exit_price) / entry
+        net = gross - (2 * fee)
+        equity *= (1 + net)
+        peak = max(peak, equity)
+        max_drawdown = max(max_drawdown, (peak - equity) / peak)
+        if net > 0:
+            wins += 1
+            gross_profit += net
+        else:
+            losses += 1
+            gross_loss += abs(net)
+        trades.append({
+            "direction": direction, "entry_time": int(rows[entry_index][0]),
+            "exit_time": int(rows[exit_index][0]), "entry": round(entry, 8),
+            "exit": round(exit_price, 8), "net_return_percent": round(net * 100, 4),
+            "exit_reason": exit_reason, "score": result["score"],
+            "max_score": result["max_score"]
+        })
+        i = exit_index + 1
+
+    count = len(trades)
+    average = sum(t["net_return_percent"] for t in trades) / count if count else 0
+    return {
+        "symbol": symbol, "interval": interval, "candles_tested": len(rows),
+        "trades_count": count, "wins": wins, "losses": losses,
+        "win_rate_percent": round(wins / count * 100, 2) if count else None,
+        "net_return_percent": round((equity - 1) * 100, 2),
+        "average_trade_percent": round(average, 4),
+        "profit_factor": round(gross_profit / gross_loss, 3) if gross_loss else (None if not gross_profit else "infinite"),
+        "max_drawdown_percent": round(max_drawdown * 100, 2),
+        "assumptions": {
+            "entry": "next candle open after a closed-candle signal",
+            "stop": "1.5 x ATR(14)", "target": "2.0 x ATR(14)",
+            "max_holding_candles": 20, "fee_percent_each_side": fee_percent,
+            "same_candle_rule": "stop loss is assumed first if stop and target are both touched",
+            "slippage": "not included; real results may be worse"
+        },
+        "recent_trades": trades[-30:],
+        "warning": "Historical simulation only. It is not an independently validated strategy or a prediction of future returns."
     }
 
 
