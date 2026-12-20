@@ -213,7 +213,7 @@ async def multi_timeframe(
         "timeframes": results,
         "decision": decision,
         "overall_signal": overall,
-        "agreement": max(votes["LONG"], votes["SHORT"]),
+        "agreement": votes_for,
         "total_timeframes": len(results),
         "votes": votes,
         "method": "Consensus of 15m, 1h, 4h and 1d technical signals; at least 3 matching signals required.",
