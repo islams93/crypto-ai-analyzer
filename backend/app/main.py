@@ -193,10 +193,6 @@ async def multi_timeframe(
     reference_confirms = bool(reference and reference["signal"] == overall and overall in ("LONG", "SHORT"))
     if overall == "WAIT":
         decision_reason = "لا يوجد اتفاق كافٍ بين الأطر الزمنية؛ القرار هو الانتظار."
-    elif not reference_confirms:
-        decision_reason = "يوجد توافق في أغلبية الأطر، لكن إطار الساعة لا يؤكد الاتجاه؛ ننتظر تأكيداً إضافياً."
-    else:
-        decision_reason = f"اتفق {votes_for} من 4 أطر زمنية، وإطار الساعة يؤكد الاتجاه."
     # Informational setup-quality score: five independent confirmations.
     # It is only calculated when a directional consensus exists.
     quality_checks = []
@@ -214,8 +210,18 @@ async def multi_timeframe(
         ]
         quality_score = sum(1 for check in quality_checks if check["passed"])
         quality_label = "جيدة جداً" if quality_score >= 4 else "متوسطة" if quality_score >= 3 else "ضعيفة"
+    quality_confirms = quality_score is not None and quality_score >= 3
+    entry_confirmed = reference_confirms and quality_confirms
+    if overall != "WAIT" and not reference_confirms:
+        decision_reason = "يوجد توافق في أغلبية الأطر، لكن إطار الساعة لا يؤكد الاتجاه؛ ننتظر تأكيداً إضافياً."
+    elif overall != "WAIT" and reference_confirms and not quality_confirms:
+        decision_reason = "الاتجاه متوافق، لكن جودة فرصة الدخول ضعيفة؛ القرار هو الانتظار حتى تتحسن الشروط."
+    elif overall != "WAIT" and entry_confirmed:
+        decision_reason = f"اتفق {votes_for} من 4 أطر زمنية، وإطار الساعة يؤكد الاتجاه، واجتازت الجودة الحد الأدنى."
     decision = {
-        "action": overall if reference_confirms else "WAIT",
+        "action": overall if entry_confirmed else "WAIT",
+        "entry_eligible": entry_confirmed,
+        "entry_quality_confirms": quality_confirms,
         "consensus": overall,
         "agreement": votes_for,
         "required_agreement": 3,
@@ -233,7 +239,7 @@ async def multi_timeframe(
             f'{item["interval"]}: {item["signal"]}'
             for item in results if item["signal"] != overall
         ],
-        "risk_plan": reference["risk_plan"] if reference_confirms else None,
+        "risk_plan": reference["risk_plan"] if entry_confirmed else None,
         "levels": reference["levels"] if reference else None,
         "conditions": [
             "إعادة التقييم عند إغلاق شمعة جديدة.",
