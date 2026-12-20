@@ -183,7 +183,12 @@ def analyze(highs, lows, closes):
         elif rs[i] <= 30:
             reasons.append("RSI في منطقة تشبع بيع محتملة")
     if adx_values[i] is not None:
-        reasons.append("قوة الاتجاه جيدة (ADX)" if adx_values[i] >= 20 else "قوة الاتجاه ضعيفة أو السوق عرضي (ADX)")
+        if adx_values[i] >= 25:
+            reasons.append("قوة الاتجاه مرتفعة (ADX)")
+        elif adx_values[i] >= 20:
+            reasons.append("قوة الاتجاه متوسطة (ADX)")
+        else:
+            reasons.append("قوة الاتجاه ضعيفة أو السوق عرضي (ADX)")
     signal = "LONG" if score >= 3 else "SHORT" if score <= -3 else "WAIT"
     support, resistance = _nearest_levels(highs, lows, price)
     volatility = atr_values[i]
@@ -199,6 +204,6 @@ def analyze(highs, lows, closes):
         "signal": signal, "score": score, "max_score": 4, "indicators": current,
         "levels": {"support": support, "resistance": resistance},
         "risk_plan": risk, "reasons": reasons,
-        "market_state": "اتجاه قوي" if adx_values[i] is not None and adx_values[i] >= 25 else "اتجاه ضعيف أو عرضي",
+        "market_state": ("اتجاه قوي" if adx_values[i] >= 25 else "اتجاه متوسط" if adx_values[i] >= 20 else "اتجاه ضعيف أو عرضي") if adx_values[i] is not None else "بيانات ADX غير كافية",
         "volatility_percent": (volatility / price * 100) if volatility is not None and price else None,
     }
