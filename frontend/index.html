@@ -1,2 +1,29 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#0b1220"><title>Crypto AI Analyzer</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1220">
+  <title>Crypto AI Analyzer</title>
+  <style>
+    body{margin:0;min-height:100vh;background:#080e19;color:#edf3ff;font-family:Arial,sans-serif}
+    #root{min-height:100vh}
+    .boot-message{max-width:620px;margin:12vh auto;padding:24px;text-align:center;background:#111c2d;border:1px solid #31435d;border-radius:16px;line-height:1.9}
+    .boot-message small{display:block;color:#aabbd1;overflow-wrap:anywhere}
+  </style>
+  <script>
+    window.addEventListener('error',function(e){
+      var root=document.getElementById('root');
+      if(root) root.innerHTML='<div class="boot-message"><h2>تعذر تشغيل واجهة الموقع</h2><p>حدث خطأ أثناء تحميل ملفات الموقع.</p><small>'+String(e.message||e.target?.src||'خطأ غير معروف')+'</small></div>';
+    },true);
+    window.addEventListener('unhandledrejection',function(e){
+      var root=document.getElementById('root');
+      if(root) root.innerHTML='<div class="boot-message"><h2>تعذر تشغيل واجهة الموقع</h2><p>حدث خطأ أثناء تشغيل التطبيق.</p><small>'+String(e.reason?.message||e.reason||'خطأ غير معروف')+'</small></div>';
+    });
+  </script>
+</head>
+<body>
+  <div id="root"><div class="boot-message"><h2>Crypto AI Analyzer</h2><p>جارٍ تشغيل واجهة الموقع…</p><small>إذا بقيت هذه الرسالة، فهذا يعني أن ملفات الواجهة لم تُحمّل.</small></div></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
